@@ -486,7 +486,9 @@ export const AttendancePage: React.FC = () => {
                             Combined split-course view
                           </span>
                           {splits.map((part, i) => {
-                            const label = [part.display_code || part.code, part.subject_type, part.teacher_name]
+                            // "No University Exam. Internal Only (Practical)" -> "Practical"
+                            const type = (part.subject_type || '').match(/\(([^()]+)\)\s*$/)?.[1]?.trim() || part.subject_type
+                            const label = [part.display_code || part.code, type, part.teacher_name]
                               .filter(Boolean)
                               .join(' • ')
                             return (

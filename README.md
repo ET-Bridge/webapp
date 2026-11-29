@@ -153,6 +153,10 @@ Official duty leave entries submitted to faculty coordinators often take days or
 - Projected hours are marked with distinct labels so they are never confused with official university records.
 - Once faculty officially enters the record in ETLab, ETBridge detects the match and reconciles the pending record automatically.
 
+### Split Courses
+
+Some courses are taught as separate batches, e.g. a theory part and a lab part. ETLab's `/attendancebysubject` returns one combined row for them with `is_split_aggregate: true` and the individual parts in `split_components` (each with its own code, type, teacher, attended/total hours and percentage). ETBridge shows the combined percentage on the subject card with each part listed under it, the same way ETLab's own app does.
+
 ### Live Timetable & Substitutions
 
 - Detects ongoing and upcoming lecture periods in real time using the device's local clock.
