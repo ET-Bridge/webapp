@@ -224,6 +224,46 @@ export const DEMO_ATTENDANCE: SubjectAttendance[] = [
     attendance_target: 75,
     can_miss_hours: 7,
     must_attend_hours: 0
+  },
+  {
+    key: 'CST309B',
+    subject: 'Operating Systems',
+    code: 'CST309 (B)',
+    display_code: 'CST309 (B)',
+    subject_type: 'Theory',
+    teacher_name: 'Dr. Meera Pillai',
+    class_attended: 35,
+    total_classes: 38,
+    percentage: 92.11,
+    absent_hours: 3,
+    attendance_target: 75,
+    can_miss_hours: 8,
+    must_attend_hours: 0,
+    leave_hours: 1,
+    duty_leave_hours: 1,
+    is_split_aggregate: true,
+    split_components: [
+      {
+        code: 'CST309 (B)',
+        display_code: 'CST309 (B)',
+        subject: 'Operating Systems',
+        subject_type: 'Theory',
+        teacher_name: 'Dr. Meera Pillai',
+        class_attended: 25,
+        total_classes: 28,
+        percentage: 89.29
+      },
+      {
+        code: 'CST309 (B)',
+        display_code: 'CST309 (B)',
+        subject: 'Operating Systems',
+        subject_type: 'Practical',
+        teacher_name: 'Dr. Meera Pillai',
+        class_attended: 10,
+        total_classes: 10,
+        percentage: 100
+      }
+    ]
   }
 ]
 

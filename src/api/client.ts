@@ -410,7 +410,8 @@ class EtlabApiClient {
       return DEMO_ATTENDANCE
     }
 
-    const cacheKey = semId ? `etbridge_cached_attendance_${semId}` : 'etbridge_cached_attendance'
+    // v2: rows carry leave/duty-leave hours and ETLab's split-course components.
+    const cacheKey = semId ? `etbridge_cached_attendance_v2_${semId}` : 'etbridge_cached_attendance_v2'
     if (!forceRefresh) {
       const cached = this.getCachedData<SubjectAttendance[]>(cacheKey)
       if (cached) return cached
@@ -437,7 +438,20 @@ class EtlabApiClient {
         attendance_target: parseNumber(sub.attendance_target, 75),
         can_miss_hours: parseNumber(sub.can_miss_hours, 0),
         must_attend_hours: parseNumber(sub.must_attend_hours, 0),
-        absent_hours: parseNumber(sub.absent_hours, 0)
+        absent_hours: parseNumber(sub.absent_hours, 0),
+        leave_hours: parseNumber(sub.leave_hours, 0),
+        duty_leave_hours: parseNumber(sub.duty_leave_hours, 0),
+        is_split_aggregate: sub.is_split_aggregate === true || sub.is_split_aggregate === 1 || sub.is_split_aggregate === '1' || sub.is_split_aggregate === 'true',
+        split_components: Array.isArray(sub.split_components)
+          ? sub.split_components.map((c: any) => ({
+              ...c,
+              code: String(c?.code ?? ''),
+              subject: String(c?.subject ?? ''),
+              class_attended: parseNumber(c?.class_attended),
+              total_classes: parseNumber(c?.total_classes),
+              percentage: parsePercent(c?.percentage)
+            }))
+          : undefined
       }))
 
       this.setCache(cacheKey, data)

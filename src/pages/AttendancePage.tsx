@@ -413,12 +413,14 @@ export const AttendancePage: React.FC = () => {
                 if (per < 75) badgeColor = 'text-rose-400 bg-rose-950/60 border-rose-800'
                 else if (per < 80) badgeColor = 'text-amber-400 bg-amber-950/60 border-amber-800'
 
-                // Check if split batch
-                const isSplitBatch = sub.code.includes('105') || sub.code.includes('GAPHT')
+                // ETLab marks rows that combine split courses (e.g. theory + lab batch) and lists the parts.
+                const splits = sub.is_split_aggregate && Array.isArray(sub.split_components) ? sub.split_components : []
+                const leaveHours = parseNumber(sub.leave_hours, 0)
+                const dutyLeaveHours = parseNumber(sub.duty_leave_hours, 0)
 
                 return (
                   <div
-                    key={sub.code || sub.key}
+                    key={sub.key || `${sub.code}-${sub.display_code || ''}`}
                     onClick={() => setSelectedSubjectModal(sub)}
                     className="p-4 sm:p-5 rounded-2xl glass-panel border border-zinc-800/80 dark:border-zinc-800/80 light:border-slate-200 hover:border-brand-500/50 cursor-pointer transition-all flex flex-col justify-between shadow-sm group hover:-translate-y-0.5"
                   >
@@ -467,10 +469,10 @@ export const AttendancePage: React.FC = () => {
                       <div className="flex items-center gap-3 text-xs text-zinc-400 dark:text-zinc-400 light:text-slate-600 mt-3 py-2 px-3 rounded-xl bg-zinc-900/60 dark:bg-zinc-900/60 light:bg-slate-100 border border-zinc-800/60 dark:border-zinc-800/60 light:border-slate-200">
                         <span>Missed: <strong className={absent > 0 ? "text-rose-400 font-bold" : "text-zinc-300"}>{absent}</strong></span>
                         <span>•</span>
-                        <span>Leave: <strong>0</strong></span>
+                        <span>Leave: <strong>{leaveHours}</strong></span>
                         <span>•</span>
                         <span>
-                          Duty Leave: <strong>0</strong>
+                          Duty Leave: <strong className={dutyLeaveHours > 0 ? 'text-emerald-400' : undefined}>{dutyLeaveHours}</strong>
                           {proj.pendingDlHours > 0 && (
                             <span className="ml-1 text-amber-400 font-semibold">(+{proj.pendingDlHours} pending)</span>
                           )}
@@ -478,15 +480,27 @@ export const AttendancePage: React.FC = () => {
                       </div>
 
                       {/* Combined split-course view if applicable */}
-                      {isSplitBatch && (
-                        <div className="mt-3 p-2.5 rounded-xl bg-brand-950/30 border border-brand-800/30 text-[11px] text-zinc-300 space-y-1">
+                      {splits.length > 0 && (
+                        <div className="mt-3 p-2.5 rounded-xl bg-brand-950/30 border border-brand-800/30 light:bg-brand-50 light:border-brand-200 text-[11px] text-zinc-300 space-y-1">
                           <span className="font-bold text-brand-400 block text-[10px] uppercase tracking-wider">
                             Combined split-course view
                           </span>
-                          <div className="flex items-center justify-between text-zinc-400">
-                            <span className="truncate">{sub.code} Theory</span>
-                            <span className="font-semibold text-white">{attended}/{total} ({formatPercent(per)}%)</span>
-                          </div>
+                          {splits.map((part, i) => {
+                            const label = [part.display_code || part.code, part.subject_type, part.teacher_name]
+                              .filter(Boolean)
+                              .join(' • ')
+                            return (
+                              <div
+                                key={`${part.key || part.display_code || part.code}-${part.subject_type || ''}-${part.teacher_name || ''}-${i}`}
+                                className="flex items-center justify-between gap-2 text-zinc-400 light:text-slate-600"
+                              >
+                                <span className="truncate" title={`${part.subject}${label ? ` — ${label}` : ''}`}>{label || part.subject}</span>
+                                <span className="font-semibold text-white light:text-slate-900 shrink-0">
+                                  {part.class_attended}/{part.total_classes} ({formatPercent(part.percentage)}%)
+                                </span>
+                              </div>
+                            )
+                          })}
                         </div>
                       )}
                     </div>

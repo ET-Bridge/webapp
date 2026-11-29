@@ -88,6 +88,24 @@ export interface SubjectAttendance {
   attendance_target: number
   can_miss_hours: number
   must_attend_hours: number
+  leave_hours?: number
+  duty_leave_hours?: number
+  /** ETLab sets this when the row combines several split courses (e.g. a theory batch and its lab batch). */
+  is_split_aggregate?: boolean
+  /** The individual courses behind a split aggregate; their hours sum to this row's totals. */
+  split_components?: SplitCourseComponent[]
+}
+
+export interface SplitCourseComponent {
+  key?: string
+  code: string
+  display_code?: string
+  subject: string
+  subject_type?: string
+  teacher_name?: string
+  class_attended: number
+  total_classes: number
+  percentage: number
 }
 
 export interface SeriesExam {

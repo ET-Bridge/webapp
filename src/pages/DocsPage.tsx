@@ -309,7 +309,7 @@ Content-Type: application/json
                   {
                     method: 'GET',
                     endpoint: '/attendancebysubject?sem_id={sem_id}',
-                    desc: 'Returns array of registered subjects with attended hours, total conducted hours, percentage, and absent hours.'
+                    desc: 'Returns array of registered subjects with attended hours, total conducted hours, percentage, absent hours, leave_hours and duty_leave_hours. When a course is split across batches (e.g. its theory and lab parts), ETLab returns one combined row with is_split_aggregate: true and split_components[] — each part with its own code, subject_type, teacher, attended/total and percentage, summing to the combined row.'
                   },
                   {
                     method: 'GET',
@@ -472,7 +472,7 @@ y = ceil( (0.75 * T - A) / 0.25 )`}</pre>
                     <p className="text-[11px] text-zinc-400 font-sans mt-0.5">Active JWT token, student name, and institute subdomain.</p>
                   </div>
                   <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800">
-                    <span className="text-brand-400 font-bold">etbridge_cached_attendance</span>
+                    <span className="text-brand-400 font-bold">etbridge_cached_attendance_v2</span>
                     <p className="text-[11px] text-zinc-400 font-sans mt-0.5">Cached subject attendance objects and targets.</p>
                   </div>
                   <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800">
