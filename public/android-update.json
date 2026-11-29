@@ -1,12 +1,14 @@
 {
-  "versionCode": 7,
-  "versionName": "1.3.1",
+  "versionCode": 8,
+  "versionName": "1.3.2",
   "minSupportedVersionCode": 2,
-  "apkUrl": "https://github.com/ET-Bridge/android/releases/download/v1.3.1/ETBridge-v1.3.1.apk",
-  "sha256": "209ad7ac97a609fe66ce2b5aab916f987ed4ba47c6fa4c2daab504e53d5792c7",
-  "sizeBytes": 4626565,
+  "apkUrl": "https://github.com/ET-Bridge/android/releases/download/v1.3.2/ETBridge-v1.3.2.apk",
+  "sha256": "5908b9964866df1d767fce6a2cbc228c6d6fe6a0e518fddda9a6f66b9932dde1",
+  "sizeBytes": 4626569,
   "notes": [
-    "Split courses show their theory and lab parts"
+    "Split-course breakdown now appears right after updating",
+    "Sync no longer gets lost when the app restarts its screen",
+    "Clearer split-course labels"
   ],
-  "releaseUrl": "https://github.com/ET-Bridge/android/releases/tag/v1.3.1"
+  "releaseUrl": "https://github.com/ET-Bridge/android/releases/tag/v1.3.2"
 }
