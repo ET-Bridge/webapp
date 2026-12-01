@@ -1,19 +1,19 @@
 {
-  "versionCode": 9,
-  "versionName": "1.4.0",
+  "versionCode": 10,
+  "versionName": "1.4.1",
   "minSupportedVersionCode": 2,
-  "apkUrl": "https://github.com/ET-Bridge/android/releases/download/v1.4.0/ETBridge-v1.4.0.apk",
-  "sha256": "38431105ac743aaeeb08cd5a6a36a52c2b20cf03cc7c06c46355bc47e4751031",
-  "sizeBytes": 4660602,
+  "apkUrl": "https://github.com/ET-Bridge/android/releases/download/v1.4.1/ETBridge-v1.4.1.apk",
+  "sha256": "b31b4b777ef7498654a6a99b8bda49d00c5bf7d7ba71f06f029cd0a7d4a576af",
+  "sizeBytes": 4644218,
   "notes": [
     "Results: Internals and University",
     "Duty leaves from ETLab",
-    "Check for updates on the sign-in screen",
     "Clearer Duty leaves screen",
+    "Check for updates on the sign-in screen",
     "Exam filters follow your college's exam names",
-    "Brief sign-in pause after five wrong passwords",
     "Fixed approved duty-leave hours showing as 0",
-    "Fixed empty university results"
+    "Fixed empty university results",
+    "Fixed Install update doing nothing after Later"
   ],
-  "releaseUrl": "https://github.com/ET-Bridge/android/releases/tag/v1.4.0"
+  "releaseUrl": "https://github.com/ET-Bridge/android/releases/tag/v1.4.1"
 }
