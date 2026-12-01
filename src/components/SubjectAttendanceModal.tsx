@@ -47,7 +47,7 @@ export const SubjectAttendanceModal: React.FC<SubjectAttendanceModalProps> = ({
   timetableHistory,
   onClose
 }) => {
-  const { timetable, pendingDutyLeaves } = useAuth()
+  const { timetable, pendingDutyLeaves, dutyLeaveCredits } = useAuth()
   const [filterMode, setFilterMode] = useState<'absent' | 'present' | 'all' | 'upcoming'>('absent')
 
   if (!subject) return null
@@ -59,6 +59,16 @@ export const SubjectAttendanceModal: React.FC<SubjectAttendanceModalProps> = ({
   const target = parseNumber(subject.attendance_target, 75)
   const canMiss = parseNumber(subject.can_miss_hours, 0)
   const mustAttend = parseNumber(subject.must_attend_hours, 0)
+
+  // Duty-leave hours ETLab credited to this course (split aggregates sum their components).
+  const ownCodes = new Set(
+    [subject.code, subject.display_code, ...(subject.split_components || []).flatMap(c => [c.code, c.display_code])]
+      .map(c => (c || '').replace(/\s*\(.*\)\s*$/, '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase())
+      .filter(Boolean)
+  )
+  const creditedDlHours = dutyLeaveCredits
+    .filter(c => ownCodes.has(c.code.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()))
+    .reduce((acc, c) => acc + c.duty_leave_hours + c.on_duty_hours, 0)
 
   // Use either timetableHistory or timetable fallback
   const effectiveHistory = Array.isArray(timetableHistory) && timetableHistory.length > 0 
@@ -270,6 +280,11 @@ export const SubjectAttendanceModal: React.FC<SubjectAttendanceModalProps> = ({
                 <p className="text-xl font-black text-rose-400 mt-0.5">
                   {absentHours} {absentHours === 1 ? 'hour' : 'hours'} missed
                 </p>
+                {creditedDlHours > 0 && (
+                  <p className="text-[11px] font-semibold text-sky-400 mt-0.5">
+                    {creditedDlHours} duty-leave {creditedDlHours === 1 ? 'hour' : 'hours'} credited by ETLab
+                  </p>
+                )}
               </div>
             </div>
 

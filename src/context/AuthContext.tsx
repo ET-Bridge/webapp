@@ -10,9 +10,10 @@ import {
   FeesData,
   ActivityPointsData,
   DutyLeave,
+  DutyLeaveSummary,
+  DutyLeaveCredit,
   PendingDutyLeave,
   SurveyItem,
-  UniversityResult,
   Course,
   AcademicAnalysis
 } from '../api/types'
@@ -33,13 +34,16 @@ interface AuthContextType {
   fees: FeesData | null
   activityPoints: ActivityPointsData | null
   dutyLeaves: DutyLeave[]
+  /** ETLab's own duty-leave counts (null when only /dutyleaves answered) */
+  dutyLeaveSummary: DutyLeaveSummary | null
+  /** Duty-leave hours ETLab credited to each subject */
+  dutyLeaveCredits: DutyLeaveCredit[]
   pendingDutyLeaves: PendingDutyLeave[]
   totalPendingDlHours: number
   addPendingDutyLeave: (item: Omit<PendingDutyLeave, 'id' | 'createdAt' | 'reconciled'>) => void
   deletePendingDutyLeave: (id: string) => void
   clearReconciledDutyLeaves: () => void
   surveys: SurveyItem[]
-  universityResults: UniversityResult[]
   courses: Course[]
   academicAnalysis: AcademicAnalysis | null
   isCommandPaletteOpen: boolean
@@ -66,6 +70,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [fees, setFees] = useState<FeesData | null>(null)
   const [activityPoints, setActivityPoints] = useState<ActivityPointsData | null>(null)
   const [dutyLeaves, setDutyLeaves] = useState<DutyLeave[]>([])
+  const [dutyLeaveSummary, setDutyLeaveSummary] = useState<DutyLeaveSummary | null>(null)
+  const [dutyLeaveCredits, setDutyLeaveCredits] = useState<DutyLeaveCredit[]>([])
   const [pendingDutyLeaves, setPendingDutyLeaves] = useState<PendingDutyLeave[]>(() => {
     try {
       const studentKey = session?.username || 'default'
@@ -76,7 +82,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   })
   const [surveys, setSurveys] = useState<SurveyItem[]>([])
-  const [universityResults, setUniversityResults] = useState<UniversityResult[]>([])
   const [courses, setCourses] = useState<Course[]>([])
   const [academicAnalysis, setAcademicAnalysis] = useState<AcademicAnalysis | null>(null)
   const [lastSyncTime, setLastSyncTime] = useState<number | null>(() => etlabClient.getLastSyncTime())
@@ -126,11 +131,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (p.reconciled) return p
 
       // 1. Match against official duty leaves array from ETLab
+      // Hour-wise requests match on the exact periods; day-wise ones on the date range.
+      const pendingEnd = p.endDate && p.endDate > p.date ? p.endDate : p.date
       const isOfficial = dutyLeaves.some(official => {
-        if (!official.from_date) return false
-        const fDate = official.from_date.split(' ')[0]
-        const tDate = (official.to_date || official.from_date).split(' ')[0]
-        return p.date >= fDate && p.date <= tDate
+        if (official.requested_hours.length > 0) {
+          const hours = Array.isArray(p.selectedHours) && p.selectedHours.length > 0 ? p.selectedHours : null
+          return official.requested_hours.some(h =>
+            h.date >= p.date && h.date <= pendingEnd && (hours === null || hours.includes(h.hour))
+          )
+        }
+        if (!official.start_date) return false
+        const tDate = official.end_date || official.start_date
+        return p.date >= official.start_date && p.date <= tDate
       })
 
       // 2. Match against timetable periods marked 'duty_leave'
@@ -208,9 +220,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const materialsPromise = etlabClient.getStudyMaterials(shouldForce).then(data => { if (data) setMaterials(data); return data }).catch(() => [])
       const feesPromise = etlabClient.getFees(shouldForce).then(data => { if (data) setFees(data); return data }).catch(() => null)
       const actPromise = etlabClient.getActivityPoints(shouldForce).then(data => { if (data) setActivityPoints(data); return data }).catch(() => null)
-      const dutyPromise = etlabClient.getDutyLeaves(shouldForce).then(data => { if (data) setDutyLeaves(data); return data }).catch(() => [])
+      const dutyPromise = etlabClient.getDutyLeaves(shouldForce).then(data => {
+        if (data) {
+          setDutyLeaves(data.requests)
+          setDutyLeaveSummary(data.summary)
+          setDutyLeaveCredits(data.credited)
+        }
+        return data
+      }).catch(() => null)
       const surveyPromise = etlabClient.getSurveys(shouldForce).then(data => { if (data) setSurveys(data); return data }).catch(() => [])
-      const resPromise = etlabClient.getUniversityResults(shouldForce).then(data => { if (data) setUniversityResults(data); return data }).catch(() => [])
       const coursesPromise = etlabClient.getCourses(shouldForce).then(data => { if (data) setCourses(data); return data }).catch(() => [])
       const analysisPromise = etlabClient.getAcademicAnalysis(shouldForce).then(data => { if (data) setAcademicAnalysis(data); return data }).catch(() => null)
 
@@ -224,7 +242,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         actPromise,
         dutyPromise,
         surveyPromise,
-        resPromise,
         coursesPromise,
         analysisPromise
       ])
@@ -308,7 +325,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setActivityPoints(null)
     setDutyLeaves([])
     setSurveys([])
-    setUniversityResults([])
+    setDutyLeaveSummary(null)
+    setDutyLeaveCredits([])
     setLastSyncTime(null)
   }
 
@@ -335,7 +353,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deletePendingDutyLeave,
         clearReconciledDutyLeaves,
         surveys,
-        universityResults,
+        dutyLeaveSummary,
+        dutyLeaveCredits,
         courses,
         academicAnalysis,
         isCommandPaletteOpen,

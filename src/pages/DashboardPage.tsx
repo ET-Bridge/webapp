@@ -733,7 +733,7 @@ export const DashboardPage: React.FC = () => {
           </div>
           <div>
             <span className="text-xs font-bold text-white dark:text-white light:text-slate-900 block">Exams & Assignments</span>
-            <span className="text-[11px] text-zinc-400 dark:text-zinc-400 light:text-slate-500">Series 1 & 2, downloads</span>
+            <span className="text-[11px] text-zinc-400 dark:text-zinc-400 light:text-slate-500">Series exams, results, downloads</span>
           </div>
         </Link>
       </div>

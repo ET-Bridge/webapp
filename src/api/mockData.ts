@@ -8,9 +8,11 @@ import {
   StudyMaterial, 
   FeesData, 
   ActivityPointsData, 
-  DutyLeave, 
+  DutyLeavesData, 
   SurveyItem, 
-  UniversityResult,
+  SemesterOption,
+  InternalResult,
+  KtuResults,
   Course,
   CourseDetails,
   AcademicAnalysis 
@@ -313,6 +315,28 @@ export const DEMO_EVALUATIONS: EvaluationsData = {
       maximum_mark: 50,
       mark: 46,
       status: 'Evaluated'
+    },
+    {
+      id: 5,
+      subject: 'Formal Languages and Automata Theory',
+      subject_code: 'CST301',
+      title: 'Series Exam 2',
+      date: '2026-10-27',
+      period: 1,
+      maximum_mark: 50,
+      mark: 39,
+      status: 'Evaluated'
+    },
+    {
+      id: 6,
+      subject: 'Computer Networks',
+      subject_code: 'CST303',
+      title: 'Series 3',
+      date: '2026-12-03',
+      period: 1,
+      maximum_mark: 50,
+      mark: '',
+      status: 'Scheduled'
     }
   ],
   assignments: [
@@ -2997,17 +3021,52 @@ export const DEMO_ACTIVITY_POINTS: ActivityPointsData = {
   ]
 }
 
-export const DEMO_DUTY_LEAVES: DutyLeave[] = [
-  {
-    id: 1,
-    reason: 'Inter-College Hackathon Participation (NIT Calicut)',
-    from_date: '2026-10-12',
-    to_date: '2026-10-13',
-    hours: 12,
-    status: 'Approved',
-    approved_by: 'Staff Advisor'
-  }
-]
+export const DEMO_DUTY_LEAVES: DutyLeavesData = {
+  requests: [
+    {
+      id: 1,
+      reason: 'Inter-College Hackathon Participation (NIT Calicut)',
+      start_date: '2026-10-12',
+      end_date: '2026-10-12',
+      status: 'Approved',
+      type: 'Direct Duty Leave',
+      mode: 'hour-wise',
+      semester: 'Vth Semester',
+      applied_date: '2026-10-14 10:12:00',
+      requested_days: ['2026-10-12'],
+      requested_hours: [1, 2, 3, 4].map(hour => ({ date: '2026-10-12', hour })),
+      hours: 4
+    },
+    {
+      id: 2,
+      reason: 'IEEE Student Branch Workshop',
+      start_date: '2026-11-04',
+      end_date: '2026-11-04',
+      status: 'Pending',
+      type: 'Direct Duty Leave',
+      mode: 'hour-wise',
+      semester: 'Vth Semester',
+      applied_date: '2026-11-05 09:30:00',
+      requested_days: ['2026-11-04'],
+      requested_hours: [5, 6].map(hour => ({ date: '2026-11-04', hour })),
+      hours: 2
+    }
+  ],
+  summary: {
+    total_requests: 2,
+    pending_requests: 1,
+    approved_requests: 1,
+    rejected_requests: 0,
+    requested_days: 2,
+    requested_hours: 6,
+    attendance_added: 1
+  },
+  credited: [
+    { code: 'CST301', subject: 'Formal Languages and Automata Theory', duty_leave_hours: 1, on_duty_hours: 0 },
+    { code: 'CST303', subject: 'Computer Networks', duty_leave_hours: 2, on_duty_hours: 0 },
+    { code: 'CST305', subject: 'System Software', duty_leave_hours: 1, on_duty_hours: 0 }
+  ]
+}
 
 export const DEMO_SURVEYS: SurveyItem[] = [
   {
@@ -3020,36 +3079,77 @@ export const DEMO_SURVEYS: SurveyItem[] = [
   }
 ]
 
-export const DEMO_RESULTS: UniversityResult[] = [
+export const DEMO_SEMESTERS: SemesterOption[] = [
+  { id: 43, name: 'IIIrd Semester' },
+  { id: 44, name: 'IVth Semester' },
+  { id: 45, name: 'Vth Semester' }
+]
+
+export const DEMO_INTERNAL_RESULTS: Record<number, InternalResult[]> = {
+  44: [
+    { code: 'CST202', name: 'Computer Organization & Architecture', type: 'Theory', mark: 36, max_mark: 40 },
+    { code: 'CST204', name: 'Database Management Systems', type: 'Theory', mark: 38, max_mark: 40 },
+    { code: 'CST206', name: 'Operating Systems', type: 'Theory', mark: 31, max_mark: 40 },
+    { code: 'CSL202', name: 'Digital Lab', type: 'Practical', mark: 45, max_mark: 50 }
+  ],
+  45: [
+    { code: 'CST303', name: 'Computer Networks', type: 'Theory', mark: 34, max_mark: 40 }
+  ]
+}
+
+const demoSemesters = [
+  { position: 3, name: 'IIIrd Semester' },
+  { position: 4, name: 'IVth Semester' },
+  { position: 5, name: 'Vth Semester' }
+]
+
+export const DEMO_KTU_RESULTS: KtuResults[] = [
   {
-    exam_id: 101,
-    exam_name: 'S4 B.Tech Regular Examination (May 2026)',
-    semester: 4,
-    sgpa: 8.42,
-    cgpa: 8.28,
-    results: [
-      { course_code: 'CST202', course_name: 'Computer Organization & Architecture', grade: 'A', credits: 4 },
-      { course_code: 'CST204', course_name: 'Database Management Systems', grade: 'A+', credits: 4 },
-      { course_code: 'CST206', course_name: 'Operating Systems', grade: 'B+', credits: 4 },
-      { course_code: 'EST200', course_name: 'Design & Engineering', grade: 'A', credits: 2 },
-      { course_code: 'MCN202', course_name: 'Constitution of India', grade: 'P', credits: 0 }
+    sem_position: 3,
+    semester: 'IIIrd Semester',
+    semesters: demoSemesters,
+    sgpa: 8.14,
+    cgpa: 8.21,
+    earned_credits: 16,
+    total_credits: 16,
+    subjects: [
+      { code: 'MAT203', name: 'Discrete Mathematical Structures', credits: 4, earned_credits: 4, grade: 'B+', status: 'Passed', attendance: { present: 41, total: 48, percent: 85 } },
+      { code: 'CST201', name: 'Data Structures', credits: 4, earned_credits: 4, grade: 'A', status: 'Passed', attendance: { present: 44, total: 50, percent: 88 } },
+      { code: 'CST203', name: 'Logic System Design', credits: 4, earned_credits: 4, grade: 'A', status: 'Passed', attendance: { present: 38, total: 45, percent: 84 } },
+      { code: 'CST205', name: 'Object Oriented Programming using Java', credits: 4, earned_credits: 4, grade: 'A+', status: 'Passed', attendance: { present: 47, total: 50, percent: 94 } }
     ]
   },
   {
-    exam_id: 102,
-    exam_name: 'S3 B.Tech Regular Examination (Dec 2025)',
-    semester: 3,
-    sgpa: 8.14,
-    cgpa: 8.21,
-    results: [
-      { course_code: 'MAT203', course_name: 'Discrete Mathematical Structures', grade: 'B+', credits: 4 },
-      { course_code: 'CST201', course_name: 'Data Structures', grade: 'A', credits: 4 },
-      { course_code: 'CST203', course_name: 'Logic System Design', grade: 'A', credits: 4 },
-      { course_code: 'CST205', course_name: 'Object Oriented Programming using Java', grade: 'A+', credits: 4 }
+    sem_position: 4,
+    semester: 'IVth Semester',
+    semesters: demoSemesters,
+    sgpa: 8.42,
+    cgpa: 8.28,
+    earned_credits: 14,
+    total_credits: 14,
+    subjects: [
+      { code: 'CST202', name: 'Computer Organization & Architecture', credits: 4, earned_credits: 4, grade: 'A', status: 'Passed', attendance: { present: 42, total: 48, percent: 88 } },
+      { code: 'CST204', name: 'Database Management Systems', credits: 4, earned_credits: 4, grade: 'A+', status: 'Passed', attendance: { present: 45, total: 48, percent: 94 } },
+      { code: 'CST206', name: 'Operating Systems', credits: 4, earned_credits: 4, grade: 'B+', status: 'Passed', attendance: { present: 39, total: 48, percent: 81 } },
+      { code: 'EST200', name: 'Design & Engineering', credits: 2, earned_credits: 2, grade: 'A', status: 'Passed', attendance: { present: 28, total: 32, percent: 88 } },
+      { code: 'MCN202', name: 'Constitution of India', credits: 0, earned_credits: 0, grade: 'P', status: 'Passed', attendance: { present: 20, total: 24, percent: 83 } }
+    ]
+  },
+  {
+    sem_position: 5,
+    semester: 'Vth Semester',
+    semesters: demoSemesters,
+    sgpa: null,
+    cgpa: null,
+    earned_credits: null,
+    total_credits: 23,
+    subjects: [
+      { code: 'CST301', name: 'Formal Languages and Automata Theory', credits: 4, earned_credits: 0, grade: null, status: null, attendance: { present: 38, total: 45, percent: 84 } },
+      { code: 'CST303', name: 'Computer Networks', credits: 4, earned_credits: 0, grade: null, status: null, attendance: { present: 40, total: 46, percent: 87 } },
+      { code: 'CST305', name: 'System Software', credits: 4, earned_credits: 0, grade: null, status: null, attendance: { present: 33, total: 44, percent: 75 } }
     ]
   }
 ]
-
 
 export const DEMO_COURSES: Course[] = [
   {

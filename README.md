@@ -51,6 +51,8 @@
 - [Key Features](#key-features)
   - [Attendance & 75% Cutoff Calculation](#attendance--75-cutoff-calculation)
   - [Duty Leave Projection](#duty-leave-projection)
+  - [Results: Internals & University](#results-internals--university)
+  - [Series Exams](#series-exams)
   - [Live Timetable & Substitutions](#live-timetable--substitutions)
   - [Offline Caching](#offline-caching)
 - [Mobile Installation](#mobile-installation)
@@ -91,7 +93,7 @@ A comprehensive, developer-focused technical specification explaining the zero-b
 
 Topics covered in the documentation:
 - **System Architecture & Zero-Backend Design**: Direct browser-to-API communication with `https://api2.students.etlab.app/api/v1` without intermediary proxies.
-- **Reverse-Engineered ETLab REST API Dictionary**: Detailed schemas for `/login`, `/profile`, `/attendancebysubject`, `/timetablenew`, `/evaluations`, `/teachers`, `/dutyleaves`, `/studymaterials`, `/fees`, and `/syllabus`.
+- **Reverse-Engineered ETLab REST API Dictionary**: Detailed schemas for `/login`, `/profile`, `/attendancebysubject`, `/timetablenew`, `/evaluations`, `/semesterlist`, `/resultinternal`, `/resultsuniversity/ktu`, `/teachers`, `/dutyleaves/overview`, `/studymaterials`, `/fees`, and `/syllabus`.
 - **75% Attendance & Bunk Margin Algebra**: Mathematical equations for calculating maximum bunk allowance and minimum attendance recovery classes.
 - **Self-Reported Duty Leave Engine**: Hour-level claiming and automatic reconciliation state machine.
 - **Offline Caching & PWA Architecture**: Stale-while-revalidate partitioning across localStorage keys.
@@ -151,7 +153,19 @@ Official duty leave entries submitted to faculty coordinators often take days or
 - ETBridge allows students to log their approved duty leaves by selecting the specific hours of the day (e.g. Periods 4, 5, 6).
 - The application dynamically computes projected attendance percentages and updated bunk limits.
 - Projected hours are marked with distinct labels so they are never confused with official university records.
-- Once faculty officially enters the record in ETLab, ETBridge detects the match and reconciles the pending record automatically.
+- Once faculty officially enters the record in ETLab, ETBridge detects the match (same date and hour) and moves it to **Now in ETLab** automatically.
+- The Duty Leaves tab keeps the two sources apart: **From ETLab · official** (green) lists every request ETLab has on record with its dates, hour numbers and status, plus the hours ETLab credited to each subject; **Self-reported · this device** (amber) lists what you logged yourself, which never leaves your browser.
+
+### Results: Internals & University
+
+The Results tab mirrors ETLab's own Results page, for **every semester** you have been enrolled in:
+
+- **Internals** (`/resultinternal?sem_id=`): the internal mark out of the maximum for each subject, with a percentage bar. Semesters come from `/semesterlist`.
+- **University** (`/resultsuniversity/ktu?sem_position=`): SGPA, CGPA, earned and total credits, and each course's credits, grade, status and attendance. Values KTU hasn't published yet show as "-" rather than 0.
+
+### Series Exams
+
+Exam filters are built from the titles ETLab returns ("Series 1", "Series 2", "Series 3", retests…). Many colleges run the model exam as **Series 3**, so nothing is hardcoded. The Academics page also has a semester selector to view past semesters' exams and assignments.
 
 ### Split Courses
 
@@ -224,9 +238,9 @@ The development server will spin up at `http://localhost:5173`.
 | Command | Description |
 | :--- | :--- |
 | `pnpm dev` | Starts Vite dev server with Hot Module Replacement |
-| `pnpm build` | Typechecks with `tsc -b` and builds minified production assets to `/dist` |
+| `pnpm typecheck` | Type-checks the project with `tsc -b` (the build does not) |
+| `pnpm build` | Builds minified production assets and the service worker to `/dist` |
 | `pnpm preview` | Locally serves the production build in `/dist` |
-| `pnpm lint` | Runs ESLint across TypeScript and TSX files |
 
 ---
 

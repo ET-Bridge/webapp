@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { parseNumber, formatIndianDate } from '../utils/format'
+import { isApprovedDutyLeave } from '../api/types'
 import { 
   Sparkles, 
   CreditCard, 
@@ -15,12 +16,22 @@ import {
   Check,
   Receipt,
   Plus,
-  Trash2
+  Trash2,
+  Smartphone
 } from 'lucide-react'
 import { LogDutyLeaveModal } from '../components/LogDutyLeaveModal'
 
 export const CampusPage: React.FC = () => {
   const { activityPoints, fees, dutyLeaves, surveys, pendingDutyLeaves, deletePendingDutyLeave, totalPendingDlHours } = useAuth()
+  const { dutyLeaveCredits } = useAuth()
+  const waitingDl = pendingDutyLeaves.filter(p => !p.reconciled)
+  const matchedDl = pendingDutyLeaves.filter(p => p.reconciled)
+  const approvedDlCount = dutyLeaves.filter(isApprovedDutyLeave).length
+  const officialPendingCount = dutyLeaves.filter(d => !isApprovedDutyLeave(d) && !/reject|cancel/i.test(d.status || '')).length
+  // Prefer what ETLab credited to attendance; else the approved requests' hours.
+  const officialDlHours = dutyLeaveCredits.length > 0
+    ? dutyLeaveCredits.reduce((acc, c) => acc + c.duty_leave_hours + c.on_duty_hours, 0)
+    : dutyLeaves.filter(isApprovedDutyLeave).reduce((acc, d) => acc + d.hours, 0)
   const [searchParams, setSearchParams] = useSearchParams()
   const [showLogModal, setShowLogModal] = useState(false)
 
@@ -303,49 +314,62 @@ export const CampusPage: React.FC = () => {
 
       {/* --- TAB 3: DUTY LEAVES --- */}
       {activeTab === 'duty' && (
-        <div className="space-y-5">
-          <div className="p-4 rounded-2xl glass-panel border border-zinc-800 dark:border-zinc-800 light:border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h4 className="text-sm font-bold text-white dark:text-white light:text-slate-900">
-                  Duty Leave Tracker
-                </h4>
-                {totalPendingDlHours > 0 && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300">
-                    +{totalPendingDlHours}h Pending Entry
-                  </span>
-                )}
+        <div className="space-y-6">
+          {/* Two sources, side by side: what ETLab has vs. what you logged on this device */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="rounded-2xl p-4 border border-emerald-800/50 bg-emerald-950/20 light:bg-emerald-50 light:border-emerald-200">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">From ETLab · Official</span>
               </div>
-              <p className="text-xs text-zinc-400 dark:text-zinc-400 light:text-slate-500 mt-0.5">
-                Official duty leaves are verified by faculty. You can also self-log pending claims to preview projected attendance.
+              <p className="text-2xl font-black text-white light:text-slate-900 mt-2 tabular-nums">
+                {officialDlHours} hrs
+                <span className="text-xs font-semibold text-zinc-400 light:text-slate-500 ml-2">
+                  {approvedDlCount} approved{officialPendingCount > 0 ? ` · ${officialPendingCount} pending` : ''}
+                </span>
               </p>
+              <p className="text-[11px] text-zinc-400 light:text-slate-500 mt-1">Entered by your college in ETLab. Already part of your attendance.</p>
             </div>
-
-            <button
-              type="button"
-              onClick={() => setShowLogModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs shadow-md shadow-amber-500/20 transition-all shrink-0 self-start sm:self-auto"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Log Pending Duty Leave</span>
-            </button>
+            <div className="rounded-2xl p-4 border border-dashed border-amber-700/60 bg-amber-950/15 light:bg-amber-50 light:border-amber-300">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="w-4 h-4 text-amber-400" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-400">Self-reported · This device</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowLogModal(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold text-[11px] transition-all"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Log</span>
+                </button>
+              </div>
+              <p className="text-2xl font-black text-white light:text-slate-900 mt-2 tabular-nums">
+                {totalPendingDlHours} hrs
+                <span className="text-xs font-semibold text-zinc-400 light:text-slate-500 ml-2">{waitingDl.length} waiting for ETLab</span>
+              </p>
+              <p className="text-[11px] text-zinc-400 light:text-slate-500 mt-1">Logged by you, never sent anywhere. Only used for projected attendance.</p>
+            </div>
           </div>
 
-          {/* Self-Reported Pending Claims */}
-          {pendingDutyLeaves.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Self-Reported Pending Claims ({pendingDutyLeaves.length})</span>
-                </span>
-                <span className="text-[11px] text-zinc-500 dark:text-zinc-500 light:text-slate-500">
-                  Auto-reconciles once faculty enters in ETLab
-                </span>
-              </div>
+          {/* 1. Official register from ETLab */}
+          <OfficialDutyLeaves />
 
+          {/* 2. Self-reported on this device */}
+          <div className="space-y-3">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>Self-reported · waiting for ETLab ({waitingDl.length})</span>
+              </span>
+              <p className="text-[11px] text-zinc-500 light:text-slate-500 mt-1">
+                Not in ETLab yet. Counted in projected attendance until your faculty enters them; then they move to "Now in ETLab" automatically.
+              </p>
+            </div>
+            {waitingDl.length > 0 ? (
               <div className="space-y-2.5">
-                {pendingDutyLeaves.map((pdl) => (
+                {waitingDl.map((pdl) => (
                   <div
                     key={pdl.id}
                     className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
@@ -372,12 +396,12 @@ export const CampusPage: React.FC = () => {
                         {pdl.reconciled ? (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-800/70 px-2 py-0.5 rounded-full">
                             <CheckCircle2 className="w-3 h-3" />
-                            <span>Reconciled & Credited in ETLab</span>
+                            <span>Now recorded in ETLab</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300 bg-amber-950/70 border border-amber-800/70 px-2 py-0.5 rounded-full">
                             <Clock className="w-3 h-3" />
-                            <span>Self-Reported • Awaiting Faculty Entry</span>
+                            <span>Self-reported · not in ETLab yet</span>
                           </span>
                         )}
                       </div>
@@ -412,48 +436,84 @@ export const CampusPage: React.FC = () => {
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+            ) : (
+              <div className="py-8 text-center glass-panel rounded-2xl border border-dashed border-zinc-800 light:border-slate-300">
+                <p className="text-xs text-zinc-400">Nothing waiting. Log a duty leave once it's approved to preview your attendance.</p>
+              </div>
+            )}
 
-          {/* Official Duty Leaves from ETLab */}
-          <div className="space-y-3 pt-1">
-            <span className="text-xs font-bold uppercase tracking-wider text-zinc-400 block">
-              Official ETLab Register ({dutyLeaves.length})
-            </span>
+            {matchedDl.length > 0 && (
+              <div className="space-y-2.5 pt-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Now in ETLab ({matchedDl.length})</span>
+                </span>
+                {matchedDl.map((pdl) => (
+                  <div
+                    key={pdl.id}
+                    className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      pdl.reconciled
+                        ? 'bg-emerald-950/20 dark:bg-emerald-950/20 light:bg-emerald-50 border-emerald-800/40'
+                        : 'bg-amber-950/15 dark:bg-amber-950/15 light:bg-amber-50 border-dashed border-amber-800/60 dark:border-amber-800/60 light:border-amber-300'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] font-mono font-bold text-amber-400 bg-amber-950/60 border border-amber-800/40 px-2 py-0.5 rounded">
+                          {pdl.hours} {pdl.hours === 1 ? 'Hour' : 'Hours'}
+                          {pdl.selectedHours && pdl.selectedHours.length > 0 && (
+                            <span className="text-amber-300 font-semibold ml-1">
+                              (Hour {pdl.selectedHours.join(', ')})
+                            </span>
+                          )}
+                        </span>
+                        {pdl.subject_code && (
+                          <span className="text-[11px] font-mono font-bold text-zinc-300 dark:text-zinc-300 light:text-slate-700 bg-zinc-800/80 px-2 py-0.5 rounded">
+                            {pdl.subject_code}
+                          </span>
+                        )}
+                        {pdl.reconciled ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-800/70 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Now recorded in ETLab</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300 bg-amber-950/70 border border-amber-800/70 px-2 py-0.5 rounded-full">
+                            <Clock className="w-3 h-3" />
+                            <span>Self-reported · not in ETLab yet</span>
+                          </span>
+                        )}
+                      </div>
 
-            {dutyLeaves.length > 0 ? (
-              dutyLeaves.map((dl) => (
-                <div
-                  key={dl.id}
-                  className="glass-panel rounded-2xl p-5 border border-zinc-800 dark:border-zinc-800 light:border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
-                >
-                  <div>
-                    <span className="text-[11px] font-mono font-bold text-sky-400 bg-sky-950/60 border border-sky-800/40 px-2 py-0.5 rounded">
-                      {dl.hours ? `${dl.hours} Hours` : 'Exemption'}
-                    </span>
-                    <h3 className="text-base font-bold text-white dark:text-white light:text-slate-900 mt-1.5">{dl.reason}</h3>
-                    <div className="flex items-center gap-3 text-xs text-zinc-400 dark:text-zinc-400 light:text-slate-500 mt-2">
-                      <span className="flex items-center gap-1 font-mono">
-                        <Calendar className="w-3.5 h-3.5 text-zinc-500" /> {formatIndianDate(dl.from_date, 'numeric')}{dl.to_date && dl.to_date !== dl.from_date ? ` to ${formatIndianDate(dl.to_date, 'numeric')}` : ''}
-                      </span>
-                      {dl.approved_by && (
-                        <span>• Approved by: {dl.approved_by}</span>
-                      )}
+                      <h4 className="text-sm font-bold text-white dark:text-white light:text-slate-900 mt-1.5">
+                        {pdl.reason}
+                      </h4>
+                      
+                      <div className="flex items-center gap-2 text-xs text-zinc-400 dark:text-zinc-400 light:text-slate-500 mt-1 flex-wrap">
+                        <span className="flex items-center gap-1 font-mono">
+                          <Calendar className="w-3 h-3 text-zinc-500" /> {formatIndianDate(pdl.date, 'numeric')}
+                        </span>
+                        {pdl.subject_name && (
+                          <span>• Subject: {pdl.subject_name}</span>
+                        )}
+                        {pdl.notes && (
+                          <span>• Note: {pdl.notes}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => deletePendingDutyLeave(pdl.id)}
+                        title="Remove Claim"
+                        className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-950/30 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
-
-                  <div className="self-end sm:self-center shrink-0">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 px-3 py-1 rounded-full bg-emerald-950/70 border border-emerald-800/60">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{dl.status || 'ETLab Approved'}</span>
-                    </span>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="py-12 text-center text-zinc-500 glass-panel rounded-2xl border border-zinc-800 dark:border-zinc-800 light:border-slate-200">
-                <ShieldCheck className="w-8 h-8 mx-auto mb-2 opacity-40 text-emerald-400" />
-                <p className="text-xs font-medium text-zinc-400">No official duty leaves approved in ETLab yet</p>
+                ))}
               </div>
             )}
           </div>
@@ -515,6 +575,130 @@ export const CampusPage: React.FC = () => {
         isOpen={showLogModal}
         onClose={() => setShowLogModal(false)}
       />
+    </div>
+  )
+}
+
+const dlStatusStyle = (status?: string) => {
+  if (/approv/i.test(status || '')) return 'text-emerald-400 bg-emerald-950/70 border-emerald-800/60'
+  if (/reject|cancel/i.test(status || '')) return 'text-rose-400 bg-rose-950/70 border-rose-800/60'
+  return 'text-amber-400 bg-amber-950/70 border-amber-800/60'
+}
+
+/** ETLab's duty-leave register: counts, hours credited per subject, and each request's dates/hours. */
+const OfficialDutyLeaves: React.FC = () => {
+  const { dutyLeaves, dutyLeaveSummary, dutyLeaveCredits } = useAuth()
+  const approvedHours = dutyLeaves.filter(isApprovedDutyLeave).reduce((acc, d) => acc + d.hours, 0)
+  const creditedTotal = dutyLeaveCredits.reduce((acc, c) => acc + c.duty_leave_hours + c.on_duty_hours, 0)
+  const counts = dutyLeaveSummary ?? {
+    approved_requests: dutyLeaves.filter(isApprovedDutyLeave).length,
+    pending_requests: dutyLeaves.filter(d => !isApprovedDutyLeave(d) && !/reject|cancel/i.test(d.status || '')).length,
+    rejected_requests: dutyLeaves.filter(d => /reject|cancel/i.test(d.status || '')).length
+  }
+
+  return (
+    <div className="space-y-3 pt-1">
+      <div>
+        <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>From ETLab · official register ({dutyLeaves.length})</span>
+        </span>
+        <p className="text-[11px] text-zinc-500 light:text-slate-500 mt-1">Requests your college has on record in ETLab, with their approval status.</p>
+      </div>
+
+      {(dutyLeaves.length > 0 || dutyLeaveCredits.length > 0) && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {[
+            ['Approved', counts.approved_requests, 'text-emerald-400'],
+            ['Pending', counts.pending_requests, 'text-amber-400'],
+            ['Rejected', counts.rejected_requests, 'text-rose-400'],
+            ['Hours approved', approvedHours, 'text-sky-400']
+          ].map(([label, value, color]) => (
+            <div key={label as string} className="glass-panel rounded-xl px-3.5 py-3 border border-zinc-800 light:border-slate-200">
+              <span className="text-[11px] font-semibold text-zinc-400 light:text-slate-500 block">{label}</span>
+              <span className={`text-lg font-extrabold tabular-nums ${color}`}>{value}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {dutyLeaveCredits.length > 0 && (
+        <div className="glass-panel rounded-2xl p-4 border border-zinc-800 light:border-slate-200 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-300 light:text-slate-700">Hours credited to attendance</span>
+            <span className="text-xs font-bold text-sky-400 tabular-nums">{creditedTotal} hrs</span>
+          </div>
+          <div className="divide-y divide-zinc-800/70 light:divide-slate-200">
+            {dutyLeaveCredits.map(c => (
+              <div key={c.code + c.subject} className="flex items-center justify-between gap-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <span className="font-mono font-bold text-brand-400 mr-2">{c.display_code || c.code}</span>
+                  <span className="text-zinc-300 light:text-slate-700">{c.subject}</span>
+                </div>
+                <span className="font-bold text-white light:text-slate-900 tabular-nums shrink-0">
+                  {c.duty_leave_hours}{c.on_duty_hours > 0 ? ` + ${c.on_duty_hours} OD` : ''} {c.duty_leave_hours + c.on_duty_hours === 1 ? 'hr' : 'hrs'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {dutyLeaves.length > 0 ? (
+        dutyLeaves.map((dl) => {
+          const byDate = new Map<string, number[]>()
+          dl.requested_hours.forEach(h => byDate.set(h.date, [...(byDate.get(h.date) || []), h.hour]))
+          return (
+            <div
+              key={dl.id}
+              className="glass-panel rounded-2xl p-5 border border-zinc-800 dark:border-zinc-800 light:border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-mono font-bold text-sky-400 bg-sky-950/60 border border-sky-800/40 px-2 py-0.5 rounded">
+                    {dl.hours ? `${dl.hours} ${dl.hours === 1 ? 'Hour' : 'Hours'}` : `${dl.requested_days.length || 1} Day${dl.requested_days.length > 1 ? 's' : ''}`}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-950/60 border border-emerald-800/50 px-2 py-0.5 rounded-full">
+                    <ShieldCheck className="w-3 h-3" /> ETLab
+                  </span>
+                  {dl.type && <span className="text-[11px] font-semibold text-zinc-400">{dl.type}</span>}
+                </div>
+                <h3 className="text-base font-bold text-white dark:text-white light:text-slate-900 mt-1.5">{dl.reason || 'Duty leave'}</h3>
+                <div className="space-y-1 text-xs text-zinc-400 dark:text-zinc-400 light:text-slate-500 mt-2">
+                  {byDate.size > 0 ? (
+                    Array.from(byDate.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([date, hours]) => (
+                      <div key={date} className="flex items-center gap-1.5 font-mono">
+                        <Calendar className="w-3.5 h-3.5 text-zinc-500" />
+                        <span>{formatIndianDate(date, 'numeric')}</span>
+                        <span className="text-zinc-500">· Hour {hours.sort((a, b) => a - b).join(', ')}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="flex items-center gap-1.5 font-mono">
+                      <Calendar className="w-3.5 h-3.5 text-zinc-500" />
+                      {formatIndianDate(dl.start_date, 'numeric')}
+                      {dl.end_date && dl.end_date !== dl.start_date ? ` to ${formatIndianDate(dl.end_date, 'numeric')}` : ''}
+                    </div>
+                  )}
+                  {dl.applied_date && <div>Applied {formatIndianDate(dl.applied_date, 'numeric')}{dl.semester ? ` • ${dl.semester}` : ''}</div>}
+                </div>
+              </div>
+
+              <div className="self-end sm:self-center shrink-0">
+                <span className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border ${dlStatusStyle(dl.status)}`}>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{dl.status || 'Submitted'}</span>
+                </span>
+              </div>
+            </div>
+          )
+        })
+      ) : (
+        <div className="py-12 text-center text-zinc-500 glass-panel rounded-2xl border border-zinc-800 dark:border-zinc-800 light:border-slate-200">
+          <ShieldCheck className="w-8 h-8 mx-auto mb-2 opacity-40 text-emerald-400" />
+          <p className="text-xs font-medium text-zinc-400">No duty leaves recorded in ETLab yet</p>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { loginCooldownRemaining, recordLoginFailure, resetLoginThrottle } from '../utils/loginThrottle'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { etlabClient } from '../api/client'
@@ -36,6 +37,13 @@ export const LoginPage: React.FC = () => {
   
   const [loading, setLoading] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
+  const [cooldownMs, setCooldownMs] = useState<number>(() => loginCooldownRemaining())
+
+  useEffect(() => {
+    if (cooldownMs <= 0) return
+    const t = setInterval(() => setCooldownMs(loginCooldownRemaining()), 1000)
+    return () => clearInterval(t)
+  }, [cooldownMs > 0])
 
   // Redirect if already logged in
   useEffect(() => {
@@ -92,13 +100,23 @@ export const LoginPage: React.FC = () => {
       return
     }
 
+    const isDemo = username.trim().toLowerCase() === 'demo' && password.toLowerCase() === 'demo'
+    if (!isDemo && loginCooldownRemaining() > 0) {
+      setCooldownMs(loginCooldownRemaining())
+      return
+    }
+
     setLoading(true)
     try {
       localStorage.setItem('etbridge_remembered_inst', selectedInstId)
       await login(username.trim(), password, selectedInstId, selectedInstitute?.name || selectedInstId.toUpperCase())
+      resetLoginThrottle()
       navigate('/dashboard')
     } catch (err: any) {
-      setError(err?.message || 'Login failed. Please check your credentials.')
+      const message: string = err?.message || 'Login failed. Please check your credentials.'
+      // Network failures aren't guesses; don't penalise them.
+      if (!/couldn't reach etlab/i.test(message)) setCooldownMs(recordLoginFailure())
+      setError(message)
     } finally {
       setLoading(false)
     }
@@ -285,11 +303,13 @@ export const LoginPage: React.FC = () => {
             <div className="pt-2">
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || cooldownMs > 0}
                 className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-lg shadow-brand-500/25 transition-all disabled:opacity-50"
               >
                 {loading ? (
                   <span>Authenticating...</span>
+                ) : cooldownMs > 0 ? (
+                  <span>Too many attempts. Try again in {Math.ceil(cooldownMs / 1000)}s</span>
                 ) : (
                   <>
                     <span>Sign In to ETBridge</span>

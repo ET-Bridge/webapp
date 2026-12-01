@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { Assignment, SeriesExam, StudyMaterial } from '../api/types'
+import { Assignment, EvaluationsData, SemesterOption, StudyMaterial } from '../api/types'
+import { ResultsPanel } from '../components/ResultsPanel'
+import { etlabClient } from '../api/client'
 import { AssignmentModal } from '../components/AssignmentModal'
 import { getDaysRemaining, formatIndianDate } from '../utils/format'
 import { EtlabImage } from '../components/EtlabImage'
@@ -27,7 +29,7 @@ import {
 import { etlabUrl } from '../api/endpoints'
 
 export const AcademicsPage: React.FC = () => {
-  const { evaluations, teachers, materials, universityResults, profile } = useAuth()
+  const { evaluations, teachers, materials, profile } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const [selectedAssignment, setSelectedAssignment] = useState<Assignment | null>(null)
   const [downloadingId, setDownloadingId] = useState<string | number | null>(null)
@@ -74,15 +76,40 @@ export const AcademicsPage: React.FC = () => {
   const initialTab: TabType = rawTab === 'series' ? 'exams' : (validTabs.includes(rawTab as any) ? rawTab as TabType : 'exams')
   const [activeTab, setActiveTab] = useState<TabType>(initialTab)
 
-  // Sub-filter for Examinations: all, series1, series2, model, university
-  const [examSubFilter, setExamSubFilter] = useState<'all' | 'series1' | 'series2' | 'model' | 'university'>('all')
+  // Sub-filter for Examinations: 'all' or an exact exam title from ETLab ("Series 1", "Series 3", …)
+  const [examSubFilter, setExamSubFilter] = useState<string>('all')
 
   // Sub-filter for Assignments: all, open, submitted, marked
   const [assignmentCategory, setAssignmentCategory] = useState<'all' | 'open' | 'submitted' | 'marked'>('open')
 
-  // Global Semester & Year filter
-  const [selectedSemester, setSelectedSemester] = useState<string>('all')
-  const [selectedYear, setSelectedYear] = useState<string>('2026-27')
+  // Semester filter for exams/assignments (/semesterlist ids; null = current semester)
+  const [semesters, setSemesters] = useState<SemesterOption[]>([])
+  const [evalSemId, setEvalSemId] = useState<number | null>(null)
+  const [semEvaluations, setSemEvaluations] = useState<EvaluationsData | null>(null)
+  const [semLoading, setSemLoading] = useState(false)
+
+  useEffect(() => {
+    etlabClient.getSemesterList().then(setSemesters).catch(() => {})
+  }, [])
+
+  // ETLab lists semesters oldest first; the last one is the current semester.
+  const currentSemId = semesters.length ? semesters[semesters.length - 1].id : null
+  const viewingPastSemester = evalSemId !== null && evalSemId !== currentSemId
+
+  useEffect(() => {
+    if (!viewingPastSemester || evalSemId === null) {
+      setSemEvaluations(null)
+      return
+    }
+    let cancelled = false
+    setSemLoading(true)
+    etlabClient.getEvaluations(evalSemId)
+      .then(d => { if (!cancelled) setSemEvaluations(d) })
+      .finally(() => { if (!cancelled) setSemLoading(false) })
+    return () => { cancelled = true }
+  }, [evalSemId, viewingPastSemester])
+
+  const shownEvaluations = viewingPastSemester ? semEvaluations : evaluations
 
   useEffect(() => {
     const tabParam = searchParams.get('tab')
@@ -98,17 +125,23 @@ export const AcademicsPage: React.FC = () => {
     setSearchParams({ tab: tab === 'exams' ? 'exams' : tab })
   }
 
-  const seriesExams = evaluations?.series_exams || []
-  const assignments = evaluations?.assignments || []
+  const seriesExams = shownEvaluations?.series_exams || []
+  const assignments = shownEvaluations?.assignments || []
 
-  // Filter exams based on examSubFilter
-  const filteredExams = seriesExams.filter(exam => {
-    const title = (exam.title || '').toLowerCase()
-    if (examSubFilter === 'series1') return title.includes('1') || title.includes('first') || title.includes('series 1')
-    if (examSubFilter === 'series2') return title.includes('2') || title.includes('second') || title.includes('series 2')
-    if (examSubFilter === 'model') return title.includes('model') || title.includes('retest')
-    return true
-  })
+  // Chips come from the titles ETLab actually uses, so "Series 3" (what many colleges call the
+  // model exam), retests or a future "Series 4" all get their own filter.
+  const examTitles = useMemo(
+    () => Array.from(new Set(seriesExams.map(e => (e.title || '').trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })),
+    [seriesExams]
+  )
+  useEffect(() => {
+    if (examSubFilter !== 'all' && !examTitles.includes(examSubFilter)) setExamSubFilter('all')
+  }, [examTitles, examSubFilter])
+
+  const filteredExams = seriesExams.filter(exam =>
+    examSubFilter === 'all' || (exam.title || '').trim() === examSubFilter
+  )
 
   // Categorize assignments
   const openAssignments = assignments.filter(asg => {
@@ -147,27 +180,24 @@ export const AcademicsPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Global Semester & Year Filter Controls */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900/90 dark:bg-zinc-900/90 light:bg-slate-100 border border-zinc-800 dark:border-zinc-800 light:border-slate-300 text-xs font-semibold text-zinc-300 dark:text-zinc-300 light:text-slate-700 shadow-sm">
+        {/* Semester filter (exams & assignments; Results has its own pickers) */}
+        {activeTab !== 'results' && semesters.length > 0 && (
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900/90 dark:bg-zinc-900/90 light:bg-slate-100 border border-zinc-800 dark:border-zinc-800 light:border-slate-300 text-xs font-semibold text-zinc-300 dark:text-zinc-300 light:text-slate-700 shadow-sm self-start sm:self-auto">
             <Filter className="w-3.5 h-3.5 text-brand-400" />
             <select
-              value={selectedSemester}
-              onChange={(e) => setSelectedSemester(e.target.value)}
+              value={evalSemId ?? currentSemId ?? ''}
+              onChange={(e) => setEvalSemId(Number(e.target.value))}
               className="bg-transparent text-xs font-bold text-white dark:text-white light:text-slate-900 focus:outline-none cursor-pointer"
             >
-              <option value="all" className="bg-zinc-900 text-white">All Semesters</option>
-              <option value="1" className="bg-zinc-900 text-white">Semester 1 (Current)</option>
-              <option value="2" className="bg-zinc-900 text-white">Semester 2</option>
-              <option value="3" className="bg-zinc-900 text-white">Semester 3</option>
-              <option value="4" className="bg-zinc-900 text-white">Semester 4</option>
+              {semesters.map(s => (
+                <option key={s.id} value={s.id} className="bg-zinc-900 text-white">
+                  {s.name}{s.id === currentSemId ? ' (Current)' : ''}
+                </option>
+              ))}
             </select>
+            {semLoading && <Clock className="w-3.5 h-3.5 text-zinc-500 animate-pulse" />}
           </div>
-
-          <div className="px-3 py-1.5 rounded-xl bg-zinc-900/90 dark:bg-zinc-900/90 light:bg-slate-100 border border-zinc-800 dark:border-zinc-800 light:border-slate-300 text-xs font-semibold text-zinc-400 dark:text-zinc-400 light:text-slate-600 shadow-sm">
-            <span>AY: 2026-27</span>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Primary Category Pill Tabs */}
@@ -229,63 +259,38 @@ export const AcademicsPage: React.FC = () => {
           }`}
         >
           <TrendingUp className="w-4 h-4" />
-          <span>University Results</span>
+          <span>Results</span>
         </button>
       </div>
 
-      {/* --- TAB 1: EXAMINATIONS (Series 1, Series 2, Model, University) --- */}
+      {/* --- TAB 1: EXAMINATIONS (chips per ETLab exam title) --- */}
       {activeTab === 'exams' && (
         <div className="space-y-4">
           {/* Sub-Filters Pill Bar */}
           <div className="flex items-center gap-2 p-1 rounded-2xl bg-zinc-900/90 dark:bg-zinc-900/90 light:bg-slate-200 border border-zinc-800 dark:border-zinc-800 light:border-slate-300 w-fit max-w-full overflow-x-auto scrollbar-none no-scrollbar">
-            <button
-              onClick={() => setExamSubFilter('all')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                examSubFilter === 'all'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-zinc-400 dark:text-zinc-400 light:text-slate-600 hover:text-white'
-              }`}
-            >
-              All Examinations
-            </button>
-            <button
-              onClick={() => setExamSubFilter('series1')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                examSubFilter === 'series1'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-zinc-400 dark:text-zinc-400 light:text-slate-600 hover:text-white'
-              }`}
-            >
-              Series Exam 1
-            </button>
-            <button
-              onClick={() => setExamSubFilter('series2')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                examSubFilter === 'series2'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-zinc-400 dark:text-zinc-400 light:text-slate-600 hover:text-white'
-              }`}
-            >
-              Series Exam 2
-            </button>
-            <button
-              onClick={() => setExamSubFilter('model')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                examSubFilter === 'model'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-zinc-400 dark:text-zinc-400 light:text-slate-600 hover:text-white'
-              }`}
-            >
-              Model Exam
-            </button>
+            {['all', ...examTitles].map(t => (
+              <button
+                key={t}
+                onClick={() => setExamSubFilter(t)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+                  examSubFilter === t
+                    ? 'bg-brand-600 text-white shadow-sm'
+                    : 'text-zinc-400 dark:text-zinc-400 light:text-slate-600 hover:text-white'
+                }`}
+              >
+                {t === 'all' ? 'All Examinations' : t}
+              </button>
+            ))}
           </div>
 
           {/* Exams List Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredExams.length > 0 ? (
               filteredExams.map((exam) => {
-                const numericMark = typeof exam.mark === 'number' ? exam.mark : parseFloat(String(exam.mark)) || 0
-                const percentage = exam.maximum_mark > 0 ? (numericMark / exam.maximum_mark) * 100 : 0
+                const parsedMark = typeof exam.mark === 'number' ? exam.mark : parseFloat(String(exam.mark ?? ''))
+                const hasMark = Number.isFinite(parsedMark)
+                const maxMark = Number(exam.maximum_mark) || 0
+                const percentage = hasMark && maxMark > 0 ? (parsedMark / maxMark) * 100 : 0
                 
                 let scoreColor = 'text-emerald-400'
                 if (percentage < 40) scoreColor = 'text-rose-400'
@@ -322,13 +327,15 @@ export const AcademicsPage: React.FC = () => {
                     <div className="mt-4 pt-3 border-t border-zinc-800/80 dark:border-zinc-800/80 light:border-slate-200 flex items-center justify-between">
                       <span className="text-xs text-zinc-400 dark:text-zinc-400 light:text-slate-500">Marks Obtained</span>
                       <div className="text-right">
-                        <span className={`text-xl md:text-2xl font-black ${scoreColor}`}>
-                          {exam.mark}
+                        <span className={`text-xl md:text-2xl font-black ${hasMark ? scoreColor : 'text-zinc-500'}`}>
+                          {hasMark ? parsedMark : '-'}
                         </span>
                         <span className="text-xs text-zinc-500"> / {exam.maximum_mark}</span>
-                        <span className="block text-[11px] font-bold text-zinc-400">
-                          {percentage.toFixed(1)}%
-                        </span>
+                        {hasMark && (
+                          <span className="block text-[11px] font-bold text-zinc-400">
+                            {percentage.toFixed(1)}%
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -338,7 +345,7 @@ export const AcademicsPage: React.FC = () => {
               <div className="col-span-full py-16 text-center text-zinc-500 glass-panel rounded-2xl border border-zinc-800">
                 <Award className="w-10 h-10 mx-auto mb-3 opacity-40 text-brand-400" />
                 <p className="text-sm font-medium text-zinc-400">
-                  No examination marks found for {examSubFilter === 'all' ? 'this semester' : examSubFilter}
+                  No examinations found for {examSubFilter === 'all' ? 'this semester' : examSubFilter}
                 </p>
               </div>
             )}
@@ -642,80 +649,8 @@ export const AcademicsPage: React.FC = () => {
         </div>
       )}
 
-      {/* --- TAB 5: UNIVERSITY RESULTS --- */}
-      {activeTab === 'results' && (
-        <div className="space-y-6">
-          {universityResults.length > 0 ? (
-            universityResults.map((exam, idx) => (
-              <div
-                key={exam.exam_id || idx}
-                className="glass-panel rounded-3xl p-6 border border-zinc-800/80 dark:border-zinc-800/80 light:border-slate-200 shadow-sm space-y-4"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800/80 dark:border-zinc-800/80 light:border-slate-200">
-                  <div>
-                    <h3 className="text-lg font-extrabold text-white dark:text-white light:text-slate-900">
-                      {exam.exam_name}
-                    </h3>
-                    <p className="text-xs text-zinc-400 dark:text-zinc-400 light:text-slate-600 mt-0.5">
-                      Semester {exam.semester} • Official KTU Board Published Result
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-4">
-                    {exam.sgpa && (
-                      <div className="text-right">
-                        <span className="text-[10px] font-bold uppercase text-zinc-500 block">Semester SGPA</span>
-                        <span className="text-xl font-black text-brand-400">{exam.sgpa}</span>
-                      </div>
-                    )}
-                    {exam.cgpa && (
-                      <div className="text-right">
-                        <span className="text-[10px] font-bold uppercase text-zinc-500 block">Cumulative CGPA</span>
-                        <span className="text-xl font-black text-emerald-400">{exam.cgpa}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Subject Grades Table */}
-                {exam.results && exam.results.length > 0 && (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-zinc-800 text-zinc-500 uppercase text-[10px]">
-                          <th className="py-2 px-3">Code</th>
-                          <th className="py-2 px-3">Course Name</th>
-                          <th className="py-2 px-3 text-center">Credits</th>
-                          <th className="py-2 px-3 text-right">Grade</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-800/60">
-                        {exam.results.map((res, i) => (
-                          <tr key={i} className="hover:bg-zinc-900/40">
-                            <td className="py-3 px-3 font-mono font-bold text-brand-400">{res.course_code}</td>
-                            <td className="py-3 px-3 font-medium text-white dark:text-white light:text-slate-900">{res.course_name}</td>
-                            <td className="py-3 px-3 text-center font-bold text-zinc-400">{res.credits}</td>
-                            <td className="py-3 px-3 text-right">
-                              <span className="font-extrabold px-2.5 py-1 rounded-md bg-zinc-800 text-emerald-400 text-xs">
-                                {res.grade}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            ))
-          ) : (
-            <div className="py-16 text-center text-zinc-500 glass-panel rounded-2xl border border-zinc-800">
-              <TrendingUp className="w-10 h-10 mx-auto mb-3 opacity-40 text-brand-400" />
-              <p className="text-sm font-medium text-zinc-400">No university results published yet for this batch</p>
-            </div>
-          )}
-        </div>
-      )}
+      {/* --- TAB 5: RESULTS (Internals + University) --- */}
+      {activeTab === 'results' && <ResultsPanel />}
 
       {/* Assignment Modal (Upload / Download PDF / Countdown) */}
       {selectedAssignment && (

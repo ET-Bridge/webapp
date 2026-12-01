@@ -323,8 +323,23 @@ Content-Type: application/json
                   },
                   {
                     method: 'GET',
-                    endpoint: '/evaluations',
-                    desc: 'Fetches internal marks, series examinations (Series 1 & 2), assignments, scored marks, and maximum mark allocations.'
+                    endpoint: '/evaluations?sem_id={sem_id}',
+                    desc: 'Series examinations, assignments, homeworks and other evaluations with scored and maximum marks. Exam titles come straight from the college ("Series 1", "Series 2", "Series 3", retests…); many colleges run the model exam as "Series 3", so ETBridge builds its exam filters from the titles instead of assuming a fixed set.'
+                  },
+                  {
+                    method: 'GET',
+                    endpoint: '/semesterlist',
+                    desc: 'Semesters the student has been enrolled in, oldest first: [{id, name}]. The ids are the sem_id used by /resultinternal, /evaluations and /attendancebysubject; the last entry is the current semester.'
+                  },
+                  {
+                    method: 'GET',
+                    endpoint: '/resultinternal?sem_id={sem_id}',
+                    desc: 'The "Internals" half of ETLab\'s Results page: per subject code, subject_name, subject_type, mark / final_mark, max_mark and grade. Empty until the college publishes internal marks.'
+                  },
+                  {
+                    method: 'GET',
+                    endpoint: '/resultsuniversity/ktu?sem_position={n}',
+                    desc: 'The "University" half: for semester position n (1-based; omitted = current) it returns semesters[{position, name}], subjects with credits, earned_credits, grade, status and attendance ("31/43", "72%"), plus earned_credits, total_credits and cgpa. Grades show "-" until KTU publishes them. (The older /resultsuniversity endpoint now returns an empty list.)'
                   },
                   {
                     method: 'GET',
@@ -333,8 +348,8 @@ Content-Type: application/json
                   },
                   {
                     method: 'GET',
-                    endpoint: '/dutyleaves',
-                    desc: 'Fetches officially approved duty leaves with date ranges, event titles, and approval statuses.'
+                    endpoint: '/dutyleaves/overview',
+                    desc: 'Duty-leave requests per semester (start_date, end_date, status, type, mode, requested_days[], requested_hours[{date, hour}]), a summary of approved / pending / rejected counts and requested hours, and credited_hours[] — the duty-leave hours ETLab has added to each subject\'s attendance. /dutyleaves returns just the request list and is used as a fallback.'
                   },
                   {
                     method: 'GET',
@@ -446,7 +461,7 @@ y = ceil( (0.75 * T - A) / 0.25 )`}</pre>
                     </code>
                   </li>
                   <li>
-                    <strong className="text-zinc-200 dark:text-zinc-200 light:text-slate-800">Automated Reconciliation:</strong> Upon each sync with ETLab, ETBridge checks both the official `/dutyleaves` table and the daily timetable periods. If a period's status transitions from `absent` to `duty_leave`, the matching pending entry is automatically marked as `reconciled = true`.
+                    <strong className="text-zinc-200 dark:text-zinc-200 light:text-slate-800">Automated Reconciliation:</strong> Upon each sync with ETLab, ETBridge checks both the official duty-leave requests (matching exact date + hour for hour-wise requests) and the daily timetable periods. If a period's status transitions from `absent` to `duty_leave`, the matching pending entry is automatically marked as `reconciled = true`.
                   </li>
                 </ol>
               </div>

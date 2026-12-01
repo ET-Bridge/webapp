@@ -217,16 +217,55 @@ export interface ActivityPointsData {
   }>
 }
 
+/** One duty-leave request as returned by ETLab's /dutyleaves (normalized). */
 export interface DutyLeave {
   id: number | string
   reason?: string
-  from_date?: string
-  to_date?: string
+  /** yyyy-MM-dd */
+  start_date: string
+  /** yyyy-MM-dd */
+  end_date: string
   status?: string
-  hours?: number
-  approved_by?: string
-  submitted_on?: string
+  type?: string
+  /** "daily" | "hour-wise" | "head-wise" */
+  mode?: string
+  semester?: string
+  semester_id?: number
+  applied_date?: string
+  /** yyyy-MM-dd list of the days the request covers */
+  requested_days: string[]
+  /** Exact periods requested (hour-wise mode); dates are yyyy-MM-dd */
+  requested_hours: Array<{ date: string; hour: number }>
+  /** Hours covered: requested_hours.length, or days × periods for day-wise leaves */
+  hours: number
 }
+
+export interface DutyLeaveSummary {
+  total_requests: number
+  pending_requests: number
+  approved_requests: number
+  rejected_requests: number
+  requested_days: number
+  requested_hours: number
+  attendance_added: number
+}
+
+/** Duty-leave hours ETLab has credited to a subject's attendance. */
+export interface DutyLeaveCredit {
+  code: string
+  display_code?: string
+  subject: string
+  duty_leave_hours: number
+  on_duty_hours: number
+}
+
+export interface DutyLeavesData {
+  requests: DutyLeave[]
+  summary: DutyLeaveSummary | null
+  credited: DutyLeaveCredit[]
+}
+
+export const isApprovedDutyLeave = (d: DutyLeave) => /approv/i.test(d.status || '')
 
 export interface PendingDutyLeave {
   id: string
@@ -255,18 +294,43 @@ export interface SurveyItem {
   is_open?: boolean
 }
 
-export interface UniversityResult {
-  exam_id?: number | string
-  exam_name: string
-  semester?: string | number
-  sgpa?: number | string
-  cgpa?: number | string
-  results?: Array<{
-    course_code: string
-    course_name: string
-    grade: string
-    credits: number
-  }>
+export interface SemesterOption {
+  id: number
+  name: string
+}
+
+/** A row of ETLab's Internals results (/resultinternal). */
+export interface InternalResult {
+  code: string
+  name: string
+  type?: string
+  /** null when the mark isn't published */
+  mark: number | null
+  max_mark: number
+  grade?: string
+}
+
+/** A subject in ETLab's University results (/resultsuniversity/ktu). Unknown values are null. */
+export interface KtuSubjectResult {
+  code: string
+  name: string
+  credits: number | null
+  earned_credits: number | null
+  grade: string | null
+  status: string | null
+  attendance: { present: number; total: number; percent: number } | null
+}
+
+export interface KtuResults {
+  sem_position: number
+  semester: string
+  semesters: Array<{ position: number; name: string }>
+  reg_no?: string
+  sgpa: number | null
+  cgpa: number | null
+  earned_credits: number | null
+  total_credits: number | null
+  subjects: KtuSubjectResult[]
 }
 
 export interface NoticeItem {

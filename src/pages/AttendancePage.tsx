@@ -23,10 +23,10 @@ import {
   Zap,
   Trash2
 } from 'lucide-react'
-import { TimetablePeriod, SubjectAttendance, DayTimetable } from '../api/types'
+import { TimetablePeriod, SubjectAttendance, DayTimetable, isApprovedDutyLeave } from '../api/types'
 
 export const AttendancePage: React.FC = () => {
-  const { profile, attendance, timetable, dutyLeaves, pendingDutyLeaves, totalPendingDlHours, deletePendingDutyLeave } = useAuth()
+  const { profile, attendance, timetable, dutyLeaves, dutyLeaveCredits, pendingDutyLeaves, totalPendingDlHours, deletePendingDutyLeave } = useAuth()
   const [activeView, setActiveView] = useState<'by_course' | 'calendar'>('by_course')
   const [selectedSubjectModal, setSelectedSubjectModal] = useState<SubjectAttendance | null>(null)
   const [showLogModal, setShowLogModal] = useState(false)
@@ -84,7 +84,10 @@ export const AttendancePage: React.FC = () => {
     ? parsePercent(profile.attendance.percentage) 
     : (overallTotal > 0 ? (overallAttended / overallTotal) * 100 : 80)
   const overallPercentage = formatPercent(rawPercentage)
-  const totalDutyLeaveHours = dutyLeaves?.reduce((acc, d) => acc + (d.hours || 0), 0) || 0
+  // Prefer the hours ETLab says it credited to attendance; else sum approved requests.
+  const totalDutyLeaveHours = dutyLeaveCredits.length > 0
+    ? dutyLeaveCredits.reduce((acc, c) => acc + c.duty_leave_hours + c.on_duty_hours, 0)
+    : dutyLeaves.filter(isApprovedDutyLeave).reduce((acc, d) => acc + d.hours, 0)
 
   // Projected Attendance with Pending Duty Leaves
   const projectedAttended = overallAttended + totalPendingDlHours

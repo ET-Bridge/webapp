@@ -11,8 +11,14 @@ import {
   FeesData,
   ActivityPointsData,
   DutyLeave,
+  DutyLeavesData,
+  DutyLeaveSummary,
+  DutyLeaveCredit,
   SurveyItem,
-  UniversityResult,
+  SemesterOption,
+  InternalResult,
+  KtuResults,
+  KtuSubjectResult,
   Course,
   CourseDetails,
   AcademicAnalysis
@@ -29,7 +35,9 @@ import {
   DEMO_ACTIVITY_POINTS,
   DEMO_DUTY_LEAVES,
   DEMO_SURVEYS,
-  DEMO_RESULTS,
+  DEMO_SEMESTERS,
+  DEMO_INTERNAL_RESULTS,
+  DEMO_KTU_RESULTS,
   DEMO_COURSES,
   DEMO_COURSE_DETAILS,
   DEMO_ACADEMIC_ANALYSIS
@@ -51,6 +59,140 @@ import {
 import { AttendanceRecord, mergeAttendanceIntoTimetable } from './attendanceMerge'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1'
+
+// --- Payload normalizers for results and duty leaves ---------------------------------------
+
+/** "", "-" and null mean "not published"; anything else is parsed as a number. */
+const numOrNull = (v: unknown): number | null => {
+  if (v === null || v === undefined) return null
+  if (typeof v === 'string' && (v.trim() === '' || v.trim() === '-')) return null
+  const n = parseNumber(v, NaN)
+  return Number.isFinite(n) ? n : null
+}
+
+const strOrNull = (v: unknown): string | null => {
+  const s = v === null || v === undefined ? '' : String(v).trim()
+  return s && s !== '-' ? s : null
+}
+
+/** ETLab sends dates as "2026-11-02T00:00:00+05:30"; keep the local calendar date. */
+const ymd = (v: unknown): string => String(v || '').slice(0, 10)
+
+function normalizeInternalResult(r: any): InternalResult {
+  const code = String(r?.code || '').trim() || String(r?.subject || '').split(' - ')[0].trim()
+  const name = String(r?.subject_name || '').trim() || String(r?.subject || '').split(' - ').slice(1).join(' - ').trim() || code
+  return {
+    code,
+    name,
+    type: strOrNull(r?.subject_type) || undefined,
+    mark: numOrNull(r?.final_mark) ?? numOrNull(r?.mark) ?? numOrNull(r?.obtained_mark),
+    max_mark: parseNumber(r?.max_mark, 0),
+    grade: strOrNull(r?.grade) || undefined
+  }
+}
+
+function parseFraction(v: unknown): { present: number; total: number } | null {
+  const m = String(v || '').match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/)
+  return m ? { present: Number(m[1]), total: Number(m[2]) } : null
+}
+
+function normalizeKtuResults(raw: any): KtuResults {
+  const subjects: KtuSubjectResult[] = (Array.isArray(raw?.subjects) ? raw.subjects : []).map((s: any) => {
+    const frac = parseFraction(s?.attendance)
+    const percent = numOrNull(typeof s?.attendance_percent === 'string' ? s.attendance_percent.replace('%', '') : s?.attendance_percent)
+    return {
+      code: String(s?.code || '').trim(),
+      name: String(s?.name || s?.subject_name || '').trim(),
+      credits: numOrNull(s?.credits ?? s?.credit),
+      earned_credits: numOrNull(s?.earned_credits),
+      grade: strOrNull(s?.grade),
+      status: strOrNull(s?.status),
+      attendance: frac
+        ? { ...frac, percent: percent ?? (frac.total > 0 ? Math.round((frac.present / frac.total) * 100) : 0) }
+        : null
+    }
+  })
+  const semesters = (Array.isArray(raw?.semesters) ? raw.semesters : [])
+    .map((s: any) => ({ position: parseNumber(s?.position, NaN), name: String(s?.name || '').trim() }))
+    .filter((s: { position: number }) => Number.isFinite(s.position))
+  const position = parseNumber(raw?.sem_position, semesters[semesters.length - 1]?.position ?? 1)
+  return {
+    sem_position: position,
+    semester: String(raw?.semester || '').trim() || `Semester ${position}`,
+    semesters: semesters.length ? semesters : [{ position, name: String(raw?.semester || `Semester ${position}`) }],
+    reg_no: strOrNull(raw?.reg_no) || undefined,
+    // Zero means "not published" for these until ETLab publishes grades.
+    sgpa: numOrNull(raw?.sgpa ?? raw?.gpa) || null,
+    cgpa: numOrNull(raw?.cgpa) || null,
+    earned_credits: numOrNull(raw?.earned_credits),
+    total_credits: numOrNull(raw?.total_credits),
+    subjects
+  }
+}
+
+function normalizeDutyLeave(r: any, periods = 0): DutyLeave {
+  const hours = (Array.isArray(r?.requested_hours) ? r.requested_hours : [])
+    .map((h: any) => ({ date: ymd(h?.date), hour: parseNumber(h?.hour, NaN) }))
+    .filter((h: { date: string; hour: number }) => h.date && Number.isFinite(h.hour))
+  const days: string[] = (Array.isArray(r?.requested_days) ? r.requested_days : []).map(ymd).filter(Boolean)
+  const start = ymd(r?.start_date || r?.from_date) || days[0] || ''
+  const end = ymd(r?.end_date || r?.to_date) || days[days.length - 1] || start
+  return {
+    id: r?.id ?? `${start}-${r?.reason || ''}`,
+    reason: strOrNull(r?.reason) || undefined,
+    start_date: start,
+    end_date: end,
+    status: strOrNull(r?.status) || undefined,
+    type: strOrNull(r?.type) || undefined,
+    mode: strOrNull(r?.mode) || undefined,
+    semester: strOrNull(r?.semester) || undefined,
+    semester_id: numOrNull(r?.semester_id) ?? undefined,
+    applied_date: strOrNull(r?.applied_date) || undefined,
+    requested_days: days,
+    requested_hours: hours,
+    hours: hours.length || days.length * periods || parseNumber(r?.hours, 0)
+  }
+}
+
+function normalizeDutyLeaveSummary(s: any): DutyLeaveSummary {
+  return {
+    total_requests: parseNumber(s?.total_requests, 0),
+    pending_requests: parseNumber(s?.pending_requests, 0),
+    approved_requests: parseNumber(s?.approved_requests, 0),
+    rejected_requests: parseNumber(s?.rejected_requests, 0),
+    requested_days: parseNumber(s?.requested_days, 0),
+    requested_hours: parseNumber(s?.requested_hours, 0),
+    attendance_added: parseNumber(s?.attendance_added, 0)
+  }
+}
+
+function normalizeDutyLeaveOverview(raw: any): DutyLeavesData | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const periods = parseNumber(raw.periods, 0)
+  const seen = new Set<string>()
+  const requests: DutyLeave[] = []
+  for (const sem of Array.isArray(raw.semesters) ? raw.semesters : []) {
+    for (const r of Array.isArray(sem?.requests) ? sem.requests : []) {
+      const dl = normalizeDutyLeave(r, periods)
+      if (seen.has(String(dl.id))) continue
+      seen.add(String(dl.id))
+      requests.push(dl)
+    }
+  }
+  requests.sort((a, b) => b.start_date.localeCompare(a.start_date))
+  const credited: DutyLeaveCredit[] = (Array.isArray(raw.credited_hours) ? raw.credited_hours : []).map((c: any) => ({
+    code: String(c?.code || '').trim(),
+    display_code: strOrNull(c?.display_code) || undefined,
+    subject: String(c?.subject || '').trim(),
+    duty_leave_hours: parseNumber(c?.duty_leave_hours, 0),
+    on_duty_hours: parseNumber(c?.on_duty_hours, 0)
+  }))
+  return {
+    requests,
+    summary: raw.summary ? normalizeDutyLeaveSummary(raw.summary) : null,
+    credited
+  }
+}
 
 class EtlabApiClient {
   private session: AuthSession | null = null
@@ -126,9 +268,9 @@ class EtlabApiClient {
       'etbridge_cached_activity_points',
       'etbridge_cached_courses',
       'etbridge_cached_analysis',
-      'etbridge_cached_dutyleaves',
+      'etbridge_cached_dutyleaves_v2',
       'etbridge_cached_surveys',
-      'etbridge_cached_resultsuniversity',
+      'etbridge_cached_semesterlist',
       'etbridge_last_sync_time'
     ]
     keys.forEach(k => {
@@ -794,15 +936,34 @@ class EtlabApiClient {
   }
 
   // --- 11. Duty Leaves ---
-  public async getDutyLeaves(forceRefresh = false): Promise<DutyLeave[]> {
+  /**
+   * /dutyleaves/overview gives the requests plus ETLab's own summary and the hours credited to
+   * each subject; /dutyleaves (requests only) is the fallback.
+   */
+  public async getDutyLeaves(forceRefresh = false): Promise<DutyLeavesData> {
     if (this.isDemoMode) {
       return DEMO_DUTY_LEAVES
     }
 
-    const cacheKey = 'etbridge_cached_dutyleaves'
+    const cacheKey = 'etbridge_cached_dutyleaves_v2'
     if (!forceRefresh) {
-      const cached = this.getCachedData<DutyLeave[]>(cacheKey)
+      const cached = this.getCachedData<DutyLeavesData>(cacheKey)
       if (cached) return cached
+    }
+
+    try {
+      const res = await this.apiFetch(`${API_BASE_URL}/dutyleaves/overview`, {
+        headers: this.getHeaders()
+      })
+      if (res.ok) {
+        const data = normalizeDutyLeaveOverview(await res.json())
+        if (data) {
+          this.setCache(cacheKey, data)
+          return data
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load duty leave overview:', err)
     }
 
     try {
@@ -810,18 +971,22 @@ class EtlabApiClient {
         headers: this.getHeaders()
       })
       if (res.ok) {
-        const data = await res.json()
-        const list = Array.isArray(data) ? data : []
-        this.setCache(cacheKey, list)
-        return list
+        const raw = await res.json()
+        const data: DutyLeavesData = {
+          requests: (Array.isArray(raw) ? raw : []).map(r => normalizeDutyLeave(r)),
+          summary: null,
+          credited: []
+        }
+        this.setCache(cacheKey, data)
+        return data
       }
     } catch (err) {
       console.warn('Failed to load duty leaves:', err)
     }
 
-    const cached = this.getCachedData<DutyLeave[]>(cacheKey, true)
+    const cached = this.getCachedData<DutyLeavesData>(cacheKey, true)
     if (cached) return cached
-    return []
+    return { requests: [], summary: null, credited: [] }
   }
 
   // --- 12. Surveys ---
@@ -855,35 +1020,95 @@ class EtlabApiClient {
     return []
   }
 
-  // --- 13. University Results ---
-  public async getUniversityResults(forceRefresh = false): Promise<UniversityResult[]> {
-    if (this.isDemoMode) {
-      return DEMO_RESULTS
-    }
+  // --- 13. Results (Internals + University) ---
+  /** Semesters the student has been enrolled in (ids for /resultinternal and /evaluations). */
+  public async getSemesterList(forceRefresh = false): Promise<SemesterOption[]> {
+    if (this.isDemoMode) return DEMO_SEMESTERS
 
-    const cacheKey = 'etbridge_cached_resultsuniversity'
+    const cacheKey = 'etbridge_cached_semesterlist'
     if (!forceRefresh) {
-      const cached = this.getCachedData<UniversityResult[]>(cacheKey)
+      const cached = this.getCachedData<SemesterOption[]>(cacheKey)
       if (cached) return cached
     }
 
     try {
-      const res = await this.apiFetch(`${API_BASE_URL}/resultsuniversity`, {
-        headers: this.getHeaders()
-      })
+      const res = await this.apiFetch(`${API_BASE_URL}/semesterlist`, { headers: this.getHeaders() })
       if (res.ok) {
-        const data = await res.json()
-        const list = Array.isArray(data.results) ? data.results : []
+        const raw = await res.json()
+        const list: SemesterOption[] = (Array.isArray(raw) ? raw : [])
+          .map((s: any) => ({ id: parseNumber(s?.id, NaN), name: String(s?.name || '').trim() }))
+          .filter(s => Number.isFinite(s.id))
+          .map(s => ({ ...s, name: s.name || `Semester ${s.id}` }))
         this.setCache(cacheKey, list)
         return list
+      }
+    } catch (err) {
+      console.warn('Failed to load semester list:', err)
+    }
+
+    return this.getCachedData<SemesterOption[]>(cacheKey, true) || []
+  }
+
+  /** ETLab's "Internals" results for one semester (omit semId for the current one). */
+  public async getInternalResults(semId?: number, forceRefresh = false): Promise<InternalResult[]> {
+    if (this.isDemoMode) return DEMO_INTERNAL_RESULTS[semId ?? DEMO_SEMESTERS[DEMO_SEMESTERS.length - 1].id] || []
+
+    const cacheKey = `etbridge_cached_resultinternal_${semId ?? 0}`
+    if (!forceRefresh) {
+      const cached = this.getCachedData<InternalResult[]>(cacheKey)
+      if (cached) return cached
+    }
+
+    const url = this.getEndpointUrl('/resultinternal')
+    if (semId) url.searchParams.set('sem_id', String(semId))
+
+    try {
+      const res = await this.apiFetch(url.toString(), { headers: this.getHeaders() })
+      if (res.ok) {
+        const raw = await res.json()
+        const list = (Array.isArray(raw) ? raw : []).map(normalizeInternalResult)
+        this.setCache(cacheKey, list)
+        return list
+      }
+    } catch (err) {
+      console.warn('Failed to load internal results:', err)
+    }
+
+    const cached = this.getCachedData<InternalResult[]>(cacheKey, true)
+    if (cached) return cached
+    throw new Error("Couldn't load internal marks from ETLab.")
+  }
+
+  /** ETLab's "University" (KTU) results for a semester position (1-based; omit for the current one). */
+  public async getKtuResults(semPosition?: number, forceRefresh = false): Promise<KtuResults> {
+    if (this.isDemoMode) {
+      const pos = semPosition ?? DEMO_KTU_RESULTS[DEMO_KTU_RESULTS.length - 1].sem_position
+      return DEMO_KTU_RESULTS.find(r => r.sem_position === pos) || DEMO_KTU_RESULTS[0]
+    }
+
+    const cacheKey = `etbridge_cached_ktu_${semPosition ?? 0}`
+    if (!forceRefresh) {
+      const cached = this.getCachedData<KtuResults>(cacheKey)
+      if (cached) return cached
+    }
+
+    const url = this.getEndpointUrl('/resultsuniversity/ktu')
+    if (semPosition) url.searchParams.set('sem_position', String(semPosition))
+
+    try {
+      const res = await this.apiFetch(url.toString(), { headers: this.getHeaders() })
+      if (res.ok) {
+        const data = normalizeKtuResults(await res.json())
+        this.setCache(cacheKey, data)
+        return data
       }
     } catch (err) {
       console.warn('Failed to load university results:', err)
     }
 
-    const cached = this.getCachedData<UniversityResult[]>(cacheKey, true)
+    const cached = this.getCachedData<KtuResults>(cacheKey, true)
     if (cached) return cached
-    return []
+    throw new Error("Couldn't load university results from ETLab.")
   }
 
   // --- 14. Dashboard Notices ---
