@@ -1,14 +1,19 @@
 {
-  "versionCode": 8,
-  "versionName": "1.3.2",
+  "versionCode": 9,
+  "versionName": "1.4.0",
   "minSupportedVersionCode": 2,
-  "apkUrl": "https://github.com/ET-Bridge/android/releases/download/v1.3.2/ETBridge-v1.3.2.apk",
-  "sha256": "5908b9964866df1d767fce6a2cbc228c6d6fe6a0e518fddda9a6f66b9932dde1",
-  "sizeBytes": 4626569,
+  "apkUrl": "https://github.com/ET-Bridge/android/releases/download/v1.4.0/ETBridge-v1.4.0.apk",
+  "sha256": "38431105ac743aaeeb08cd5a6a36a52c2b20cf03cc7c06c46355bc47e4751031",
+  "sizeBytes": 4660602,
   "notes": [
-    "Split-course breakdown now appears right after updating",
-    "Sync no longer gets lost when the app restarts its screen",
-    "Clearer split-course labels"
+    "Results: Internals and University",
+    "Duty leaves from ETLab",
+    "Check for updates on the sign-in screen",
+    "Clearer Duty leaves screen",
+    "Exam filters follow your college's exam names",
+    "Brief sign-in pause after five wrong passwords",
+    "Fixed approved duty-leave hours showing as 0",
+    "Fixed empty university results"
   ],
-  "releaseUrl": "https://github.com/ET-Bridge/android/releases/tag/v1.3.2"
+  "releaseUrl": "https://github.com/ET-Bridge/android/releases/tag/v1.4.0"
 }
